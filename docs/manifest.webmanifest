@@ -1,0 +1,19 @@
+{
+  "name": "Etihad Flight Tracker · ORD → CCU",
+  "short_name": "ORD → CCU",
+  "description": "Live visual tracker for Etihad Airways EY10 (ORD → AUH) and EY220 (AUH → CCU) in IST.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#090d16",
+  "theme_color": "#0f172a",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

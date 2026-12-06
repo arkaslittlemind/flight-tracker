@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="ORD → CCU" />
+    <title>ORD → AUH → CCU · Etihad Flight Tracker</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icon.svg" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">ETIHAD AIRWAYS · IST VIEW</p>
+          <h1>Chicago → Abu Dhabi → Kolkata</h1>
+        </div>
+        <div class="actions">
+          <button id="installBtn" class="btn btn-ghost hidden" type="button">Install</button>
+          <button id="refreshBtn" class="btn btn-primary" type="button">Refresh</button>
+        </div>
+      </header>
+
+      <div id="sourceBanner" class="banner hidden" role="status"></div>
+
+      <section class="card hero-card">
+        <div class="hero-meta">
+          <div>
+            <span class="meta-label">Journey Status</span>
+            <strong id="overallStatus" class="hero-status">Loading…</strong>
+          </div>
+          <div class="right-align">
+            <span class="meta-label">Kolkata ETA (IST)</span>
+            <strong id="kolkataEta" class="hero-eta">—</strong>
+          </div>
+        </div>
+
+        <div class="map-wrap">
+          <svg id="routeMap" viewBox="0 0 720 260" role="img" aria-label="Flight route map from Chicago to Abu Dhabi to Kolkata">
+            <defs>
+              <linearGradient id="leg1Grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#38bdf8" />
+                <stop offset="100%" stop-color="#818cf8" />
+              </linearGradient>
+              <linearGradient id="leg2Grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#818cf8" />
+                <stop offset="100%" stop-color="#34d399" />
+              </linearGradient>
+            </defs>
+            <!-- Subtle latitude/longitude grid -->
+            <g class="grid-lines">
+              <line x1="0" y1="65" x2="720" y2="65" />
+              <line x1="0" y1="130" x2="720" y2="130" />
+              <line x1="0" y1="195" x2="720" y2="195" />
+              <line x1="180" y1="0" x2="180" y2="260" />
+              <line x1="360" y1="0" x2="360" y2="260" />
+              <line x1="540" y1="0" x2="540" y2="260" />
+            </g>
+            <!-- Flight paths populated by JS -->
+            <path id="leg1PathBg" class="arc-bg" d="" />
+            <path id="leg2PathBg" class="arc-bg" d="" />
+            <path id="leg1Path" class="arc-active leg1" d="" />
+            <path id="leg2Path" class="arc-active leg2" d="" />
+            <g id="airportPins"></g>
+            <g id="planeMarker" class="hidden">
+              <circle r="13" class="plane-pulse" />
+              <circle r="6" class="plane-dot" />
+            </g>
+          </svg>
+        </div>
+
+        <div class="progress-block">
+          <div class="progress-head">
+            <span id="countdownLabel">Counting down…</span>
+            <span id="progressPct">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="progressFill" class="progress-fill" style="width: 0%"></div>
+          </div>
+          <div class="progress-foot">
+            <span id="lastUpdated">Updated: —</span>
+            <span id="layoverBadge">AUH Layover: —</span>
+          </div>
+        </div>
+      </section>
+
+      <section id="flightCards" class="cards-grid" aria-live="polite"></section>
+
+      <footer class="footer">
+        <p id="iosHint" class="hidden">iPhone tip: tap <strong>Share → Add to Home Screen</strong> to install this tracker.</p>
+        <p>Synced automatically every 2 hours via GitHub Actions · Times shown in IST (UTC+5:30)</p>
+      </footer>
+    </main>
+
+    <script src="./app.js" type="module"></script>
+  </body>
+</html>

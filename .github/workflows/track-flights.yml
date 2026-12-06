@@ -1,0 +1,55 @@
+name: Flight Tracker
+
+on:
+  schedule:
+    # Runs every 2 hours at :17 past the hour to avoid top-of-hour queue delays
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+    inputs:
+      force_send:
+        description: "Fetch & update even outside Dec 11-13 travel window"
+        type: boolean
+        required: false
+        default: true
+      flights:
+        description: "Comma-separated IATA flight numbers"
+        type: string
+        required: false
+        default: "EY10,EY220"
+
+permissions:
+  contents: write
+
+jobs:
+  track:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check flights, update PWA data, and notify Telegram
+        env:
+          AVIATIONSTACK_API_KEY: ${{ secrets.AVIATIONSTACK_API_KEY }}
+          AIRLABS_API_KEY: ${{ secrets.AIRLABS_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          FLIGHTS: ${{ inputs.flights || 'EY10,EY220' }}
+          FORCE_SEND: ${{ github.event_name == 'workflow_dispatch' && inputs.force_send && '1' || '0' }}
+        run: python track_flights.py
+
+      - name: Commit updated PWA flight status
+        run: |
+          if [ -n "$(git status --porcelain docs/data/status.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add docs/data/status.json
+            git commit -m "Update flight status snapshot"
+            git push
+          else
+            echo "No status.json changes to commit."
+          fi
