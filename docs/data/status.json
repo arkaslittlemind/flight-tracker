@@ -1,11 +1,11 @@
 {
   "source": "airlabs",
-  "updated_at_utc": "2026-12-06T08:36:46.535932+00:00",
-  "updated_at_ist": "06 Dec 2026, 02:06 PM IST",
+  "updated_at_utc": "2026-12-06T08:41:36.987193+00:00",
+  "updated_at_ist": "06 Dec 2026, 02:11 PM IST",
   "flights": [
     {
       "flight_iata": "EY10",
-      "status": "en-route",
+      "status": "landed",
       "dep_iata": "ORD",
       "arr_iata": "AUH",
       "dep_time_utc": "2026-12-05 19:15",
@@ -26,11 +26,11 @@
       "dep_delayed": null,
       "arr_delayed": null,
       "delayed": null,
-      "lat": 24.444691,
-      "lng": 54.651711,
+      "lat": 24.44924,
+      "lng": 54.648731,
       "alt": null,
       "speed": null,
-      "dir": 306,
+      "dir": 58,
       "aircraft_icao": "B789",
       "error": null
     },
