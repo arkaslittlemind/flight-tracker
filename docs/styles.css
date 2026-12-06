@@ -85,7 +85,7 @@ body {
 }
 
 .leaflet-tile-pane {
-  filter: brightness(0.92) contrast(1.06) saturate(0.8);
+  filter: brightness(0.85) contrast(1.12) saturate(0.85);
 }
 
 .leaflet-container {
