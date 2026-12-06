@@ -4,12 +4,43 @@ const AIRPORTS = {
   CCU: { city: "Kolkata", lat: 22.6547, lng: 88.4467, cls: "ccu" },
 };
 
-const AIRCRAFT_NAMES = {
-  B789: "Boeing 787-9 Dreamliner",
-  A21N: "Airbus A321LR",
-  A321: "Airbus A321LR",
+const AIRCRAFT_SPECS = {
+  B789: {
+    name: "Boeing 787-9 Dreamliner",
+    role: "Long-Haul Widebody",
+    cruise: "903 km/h · Mach 0.85",
+    ceiling: "43,100 ft (13,100 m)",
+    range: "14,010 km",
+    engines: "2 × GEnx-1B",
+    shape: "widebody",
+  },
+  A21N: {
+    name: "Airbus A321LR",
+    role: "Long-Range Narrowbody",
+    cruise: "833 km/h · Mach 0.78",
+    ceiling: "39,800 ft (12,130 m)",
+    range: "7,400 km",
+    engines: "2 × CFM LEAP-1A",
+    shape: "narrowbody",
+  },
+  A321: {
+    name: "Airbus A321LR",
+    role: "Long-Range Narrowbody",
+    cruise: "833 km/h · Mach 0.78",
+    ceiling: "39,800 ft (12,130 m)",
+    range: "7,400 km",
+    engines: "2 × CFM LEAP-1A",
+    shape: "narrowbody",
+  },
 };
 
+const DEFAULT_AIRCRAFT_BY_FLIGHT = {
+  EY10: "B789",
+  EY220: "A21N",
+};
+
+const radarStageEl = document.getElementById("radarStage");
+const expandMapBtn = document.getElementById("expandMapBtn");
 const refreshBtn = document.getElementById("refreshBtn");
 const installBtn = document.getElementById("installBtn");
 const sourceBanner = document.getElementById("sourceBanner");
@@ -23,8 +54,12 @@ const progressPlaneEl = document.getElementById("progressPlane");
 const lastUpdatedEl = document.getElementById("lastUpdated");
 const layoverBadgeEl = document.getElementById("layoverBadge");
 const flightCardsEl = document.getElementById("flightCards");
+const aircraftCardsEl = document.getElementById("aircraftCards");
+const itineraryPanelEl = document.getElementById("itineraryPanel");
+const aircraftPanelEl = document.getElementById("aircraftPanel");
 const iosHintEl = document.getElementById("iosHint");
 const segButtons = Array.from(document.querySelectorAll(".seg-btn"));
+const viewTabs = Array.from(document.querySelectorAll(".view-tab"));
 
 let deferredInstallPrompt = null;
 let leafletMap = null;
@@ -37,6 +72,23 @@ function parseUtc(str) {
   const iso = str.includes("T") ? str : `${str.replace(" ", "T")}Z`;
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function formatIstParts(dateOrStr) {
+  const d = dateOrStr instanceof Date ? dateOrStr : parseUtc(dateOrStr);
+  if (!d) return { time: "—", date: "—" };
+  const date = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "short",
+  }).format(d);
+  const time = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  }).format(d);
+  return { date, time };
 }
 
 function formatIst(dateOrStr) {
@@ -71,6 +123,17 @@ function escapeHtml(val) {
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
+}
+
+function haversineKm(a, b) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(b.lat - a.lat);
+  const dLon = toRad(b.lng - a.lng);
+  const s =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.sqrt(s)));
 }
 
 function greatCirclePoints(a, b, steps = 48) {
@@ -166,7 +229,7 @@ function focusMap(focusKey, ey10, ey220) {
   } else {
     bounds = L.latLngBounds([ord, auh, ccu]);
   }
-  leafletMap.fitBounds(bounds, { padding: [36, 36], maxZoom: 6 });
+  leafletMap.fitBounds(bounds, { padding: [42, 42], maxZoom: 6 });
 }
 
 function renderRadarMap(ey10, ey220, now) {
@@ -181,10 +244,10 @@ function renderRadarMap(ey10, ey220, now) {
 
   const drawLeg = (pts, progress, activeColor) => {
     L.polyline(pts, {
-      color: "#64748b",
-      weight: 2,
-      opacity: 0.45,
-      dashArray: "5 7",
+      color: "#52525b",
+      weight: 1.8,
+      opacity: 0.5,
+      dashArray: "4 7",
     }).addTo(radarLayers);
 
     if (progress > 0) {
@@ -193,18 +256,18 @@ function renderRadarMap(ey10, ey220, now) {
       L.polyline(completed, {
         color: activeColor,
         weight: 6,
-        opacity: 0.22,
+        opacity: 0.16,
       }).addTo(radarLayers);
       L.polyline(completed, {
         color: activeColor,
-        weight: 3,
+        weight: 2.5,
         opacity: 0.95,
       }).addTo(radarLayers);
     }
   };
 
-  drawLeg(leg1Pts, p1, "#38bdf8");
-  drawLeg(leg2Pts, p2, "#34d399");
+  drawLeg(leg1Pts, p1, "#e2b857");
+  drawLeg(leg2Pts, p2, "#e2b857");
 
   Object.entries(AIRPORTS).forEach(([code, ap]) => {
     const icon = L.divIcon({
@@ -217,7 +280,6 @@ function renderRadarMap(ey10, ey220, now) {
       .addTo(radarLayers);
   });
 
-  // Render live aircraft marker if airborne, or last known coordinate
   const activeCandidate =
     ey220?.lat != null && ey220?.lng != null && ["active", "en-route"].includes((ey220.status || "").toLowerCase())
       ? { flight: ey220, pts: leg2Pts, p: p2 }
@@ -237,13 +299,13 @@ function renderRadarMap(ey10, ey220, now) {
 
     const planeIcon = L.divIcon({
       className: "",
-      iconSize: [32, 32],
-      iconAnchor: [16, 16],
+      iconSize: [34, 34],
+      iconAnchor: [17, 17],
       html: `
         <div class="plane-icon-wrap">
           <span class="plane-halo"></span>
           <svg width="22" height="22" viewBox="0 0 24 24" style="transform: rotate(${heading}deg); position: relative;">
-            <path d="M12 2l2.2 6.8L21 11v2l-6.8-1.3V17l2.3 1.7V20L12 18.8 7.5 20v-1.3L9.8 17v-5.3L3 13v-2l6.8-2.2z" fill="#f8fafc" stroke="#070b14" stroke-width="0.9"/>
+            <path d="M12 2l2.2 6.8L21 11v2l-6.8-1.3V17l2.3 1.7V20L12 18.8 7.5 20v-1.3L9.8 17v-5.3L3 13v-2l6.8-2.2z" fill="#e2b857" stroke="#09090b" stroke-width="0.9"/>
           </svg>
         </div>
       `,
@@ -267,7 +329,8 @@ function renderFlightCard(f, legNumber) {
   const arrShifted = arrSched && arrBest && Math.abs(arrBest - arrSched) >= 60000;
   const duration = depBest && arrBest && arrBest > depBest ? formatDuration(arrBest - depBest) : "—";
 
-  const aircraft = AIRCRAFT_NAMES[f.aircraft_icao] || f.aircraft_icao || "Etihad Airways";
+  const aircraftCode = f.aircraft_icao || DEFAULT_AIRCRAFT_BY_FLIGHT[f.flight_iata] || "";
+  const aircraft = AIRCRAFT_SPECS[aircraftCode]?.name || aircraftCode || "Etihad Airways";
   const depCity = AIRPORTS[f.dep_iata]?.city || f.dep_iata || "Origin";
   const arrCity = AIRPORTS[f.arr_iata]?.city || f.arr_iata || "Destination";
 
@@ -291,17 +354,25 @@ function renderFlightCard(f, legNumber) {
   const telemetry = hasLivePos
     ? `${f.alt != null ? `${f.alt} m` : "Ground"}${f.speed != null ? ` · ${f.speed} km/h` : ""}${f.dir != null ? ` · ${f.dir}°` : ""}`
     : status === "landed"
-      ? "Arrived at gate"
-      : "Awaiting takeoff";
+      ? "At gate"
+      : "Pre-flight";
 
   const mapUrl = hasLivePos ? `https://maps.google.com/?q=${encodeURIComponent(`${f.lat},${f.lng}`)}` : null;
   const fr24Url = `https://www.flightradar24.com/data/flights/${encodeURIComponent((f.flight_iata || "").toLowerCase())}`;
+
+  const depBestParts = formatIstParts(depBest);
+  const depSchedParts = formatIstParts(depSched);
+  const arrBestParts = formatIstParts(arrBest);
+  const arrSchedParts = formatIstParts(arrSched);
 
   return `
     <article class="leg-card">
       <div class="leg-head">
         <div>
-          <div class="leg-id">Leg ${legNumber} · ${escapeHtml(f.flight_iata)}</div>
+          <div class="leg-title-row">
+            <span class="ey-badge">${escapeHtml(f.flight_iata)}</span>
+            <span class="leg-id">Leg ${legNumber}</span>
+          </div>
           <div class="leg-aircraft">${escapeHtml(aircraft)}</div>
         </div>
         <span class="pill pill-${escapeHtml(status)}">${escapeHtml(status)}</span>
@@ -311,45 +382,128 @@ function renderFlightCard(f, legNumber) {
         <div>
           <div class="bp-code">${escapeHtml(f.dep_iata || "—")}</div>
           <div class="bp-city">${escapeHtml(depCity)}</div>
-          <div class="bp-time">${escapeHtml(formatIst(depBest))}</div>
-          ${depShifted ? `<div class="bp-sched shifted">${escapeHtml(formatIst(depSched))}</div>` : `<div class="bp-sched">${f.dep_actual_utc ? "Actual" : "Scheduled"}</div>`}
+          <div class="bp-time">${escapeHtml(depBestParts.time)}<span class="bp-tz">IST</span></div>
+          <div class="bp-sched">${escapeHtml(depBestParts.date)} · ${
+            depShifted
+              ? `<span class="bp-sched-strike">${escapeHtml(depSchedParts.time)}</span>`
+              : f.dep_actual_utc
+                ? "Actual"
+                : "Scheduled"
+          }</div>
+          ${depGateStr ? `<span class="bp-facility">${escapeHtml(depGateStr)}</span>` : ""}
         </div>
 
         <div class="bp-center">
-          <div>✈</div>
+          <div class="bp-line-wrap">
+            <span class="bp-line"></span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" transform="rotate(90 12 12)" />
+            </svg>
+            <span class="bp-line"></span>
+          </div>
           <div class="bp-arc">${escapeHtml(duration)}</div>
         </div>
 
         <div class="right-align">
           <div class="bp-code">${escapeHtml(f.arr_iata || "—")}</div>
           <div class="bp-city">${escapeHtml(arrCity)}</div>
-          <div class="bp-time">${escapeHtml(formatIst(arrBest))}</div>
-          ${arrShifted ? `<div class="bp-sched shifted">${escapeHtml(formatIst(arrSched))}</div>` : `<div class="bp-sched">${f.arr_actual_utc ? "Actual" : "Scheduled"}</div>`}
+          <div class="bp-time">${escapeHtml(arrBestParts.time)}<span class="bp-tz">IST</span></div>
+          <div class="bp-sched">${escapeHtml(arrBestParts.date)} · ${
+            arrShifted
+              ? `<span class="bp-sched-strike">${escapeHtml(arrSchedParts.time)}</span>`
+              : f.arr_actual_utc
+                ? "Actual"
+                : "Scheduled"
+          }</div>
+          ${arrFacilityStr ? `<span class="bp-facility">${escapeHtml(arrFacilityStr)}</span>` : ""}
         </div>
       </div>
 
-      <div class="bento-grid">
-        <div class="bento-tile">
-          <span class="micro-label">DEPARTURE</span>
-          <div class="bento-val">${escapeHtml(depGateStr || "TBD")}</div>
+      <div class="leg-meta-bar">
+        <div class="meta-items">
+          <span class="meta-status ${delayParts.length ? "delay" : ""}">${escapeHtml(delayParts.length ? delayParts.join(" · ") : "On Schedule")}</span>
+          <span class="meta-dot">·</span>
+          <span class="telemetry-pill">${escapeHtml(telemetry)}</span>
         </div>
-        <div class="bento-tile">
-          <span class="micro-label">ARRIVAL / BELT</span>
-          <div class="bento-val">${escapeHtml(arrFacilityStr || "TBD")}</div>
+        <div class="leg-links">
+          ${mapUrl ? `<a class="map-link" href="${mapUrl}" target="_blank" rel="noopener">Pin ↗</a>` : ""}
+          <a class="map-link" href="${fr24Url}" target="_blank" rel="noopener">FR24 ↗</a>
         </div>
-        <div class="bento-tile">
-          <span class="micro-label">PUNCTUALITY</span>
-          <div class="bento-val ${delayParts.length ? "delay" : "ontime"}">${escapeHtml(delayParts.length ? delayParts.join(" · ") : "On Schedule")}</div>
-        </div>
-        <div class="bento-tile">
-          <span class="micro-label">RADAR TELEMETRY</span>
-          <div class="bento-val">${escapeHtml(telemetry)}</div>
+      </div>
+    </article>
+  `;
+}
+
+function renderAircraftSvg(shape) {
+  if (shape === "widebody") {
+    return `
+      <svg width="168" height="64" viewBox="0 0 220 80" fill="none" aria-hidden="true">
+        <path d="M18 44h158c16 0 28-4 32-8-6-5-18-8-34-8H116L84 6H70l14 22H36L20 14H10l8 16-8 14h8z" fill="rgba(226,184,87,0.16)" stroke="#e2b857" stroke-width="1.4" stroke-linejoin="round"/>
+        <ellipse cx="96" cy="48" rx="12" ry="4" fill="#181a20" stroke="#e2b857" stroke-width="1.2"/>
+        <path d="M174 32h14c4 0 7 2 8 4h-22v-4z" fill="#e2b857" opacity="0.65"/>
+      </svg>
+    `;
+  }
+  return `
+    <svg width="156" height="64" viewBox="0 0 220 80" fill="none" aria-hidden="true">
+      <path d="M24 44h144c14 0 24-3 28-7-5-4-15-7-29-7H114L88 11H76l12 19H42L28 17H18l7 14-7 13h6z" fill="rgba(226,184,87,0.14)" stroke="#e2b857" stroke-width="1.4" stroke-linejoin="round"/>
+      <ellipse cx="98" cy="47" rx="9" ry="3.2" fill="#181a20" stroke="#e2b857" stroke-width="1.2"/>
+      <path d="M166 33h12c3 0 5 1.5 6 3h-18v-3z" fill="#e2b857" opacity="0.65"/>
+    </svg>
+  `;
+}
+
+function renderAircraftCard(f, legNumber) {
+  const icao = f.aircraft_icao || DEFAULT_AIRCRAFT_BY_FLIGHT[f.flight_iata] || "B789";
+  const spec = AIRCRAFT_SPECS[icao] || AIRCRAFT_SPECS.B789;
+  const depAp = AIRPORTS[f.dep_iata];
+  const arrAp = AIRPORTS[f.arr_iata];
+  const distKm = depAp && arrAp ? haversineKm(depAp, arrAp) : null;
+  const distStr = distKm ? `${distKm.toLocaleString("en-IN")} km` : "—";
+  const coordsStr = f.lat != null && f.lng != null ? `${Number(f.lat).toFixed(2)}°, ${Number(f.lng).toFixed(2)}°` : "Not transmitting";
+
+  return `
+    <article class="aircraft-card">
+      <div class="aircraft-card-head">
+        <div>
+          <div class="leg-title-row">
+            <span class="ey-badge">${escapeHtml(f.flight_iata)}</span>
+            <span class="aircraft-title">${escapeHtml(spec.name)}</span>
+          </div>
+          <div class="aircraft-subtitle">Leg ${legNumber} · ${escapeHtml(f.dep_iata)} → ${escapeHtml(f.arr_iata)} · ${escapeHtml(spec.role)}</div>
         </div>
       </div>
 
-      <div class="leg-links">
-        ${mapUrl ? `<a class="map-link" href="${mapUrl}" target="_blank" rel="noopener">Pin in Google Maps ↗</a>` : `<span class="bp-city">${f.error ? escapeHtml(f.error) : "Etihad Airways"}</span>`}
-        <a class="map-link" href="${fr24Url}" target="_blank" rel="noopener">Flightradar24 ↗</a>
+      <div class="aircraft-visual">
+        ${renderAircraftSvg(spec.shape)}
+        <span class="aircraft-icao-watermark">ICAO · ${escapeHtml(icao)}</span>
+      </div>
+
+      <div class="spec-list">
+        <div class="spec-row">
+          <span class="spec-label">Great-Circle Route</span>
+          <span class="spec-val">${escapeHtml(distStr)}</span>
+        </div>
+        <div class="spec-row">
+          <span class="spec-label">Cruise Speed</span>
+          <span class="spec-val">${escapeHtml(spec.cruise)}</span>
+        </div>
+        <div class="spec-row">
+          <span class="spec-label">Powerplant</span>
+          <span class="spec-val">${escapeHtml(spec.engines)}</span>
+        </div>
+        <div class="spec-row">
+          <span class="spec-label">Max Range</span>
+          <span class="spec-val">${escapeHtml(spec.range)}</span>
+        </div>
+        <div class="spec-row">
+          <span class="spec-label">Last Position</span>
+          <span class="spec-val">${escapeHtml(coordsStr)}</span>
+        </div>
+        <div class="spec-row">
+          <span class="spec-label">Heading / Alt</span>
+          <span class="spec-val">${f.dir != null ? `${f.dir}°` : "—"}${f.alt != null ? ` · ${f.alt} m` : ""}</span>
+        </div>
       </div>
     </article>
   `;
@@ -375,13 +529,13 @@ function renderSummary(data) {
   liveDot.classList.toggle("active", isAirborne);
 
   if (s2 === "landed") {
-    hudStatusText.textContent = "Landed in Kolkata ✅";
+    hudStatusText.textContent = "Landed in Kolkata";
   } else if (s2 === "active" || s2 === "en-route") {
-    hudStatusText.textContent = "EY220 En Route to CCU ✈️";
+    hudStatusText.textContent = "EY 220 En Route to Kolkata";
   } else if (s1 === "landed") {
-    hudStatusText.textContent = "Layover at Abu Dhabi 🕒";
+    hudStatusText.textContent = "Layover at Abu Dhabi";
   } else if (s1 === "active" || s1 === "en-route") {
-    hudStatusText.textContent = "EY10 En Route to AUH ✈️";
+    hudStatusText.textContent = "EY 10 En Route to Abu Dhabi";
   } else {
     hudStatusText.textContent = "Scheduled · ORD → CCU";
   }
@@ -402,8 +556,11 @@ function renderSummary(data) {
 
   if (finalArr) {
     const diff = finalArr - now;
-    countdownChipEl.textContent = diff > 0 ? `In ${formatDuration(diff)}` : s2 === "landed" ? "Arrived" : "Completed";
+    const isArrived = s2 === "landed" || diff <= 0;
+    countdownChipEl.classList.toggle("arrived", s2 === "landed");
+    countdownChipEl.textContent = diff > 0 ? `In ${formatDuration(diff)}` : isArrived ? "Arrived" : "Completed";
   } else {
+    countdownChipEl.classList.remove("arrived");
     countdownChipEl.textContent = "Pending";
   }
 
@@ -416,11 +573,12 @@ function renderSummary(data) {
 
   const updatedUtc = parseUtc(data.updated_at_utc);
   lastUpdatedEl.textContent = updatedUtc
-    ? `Synced: ${formatIst(updatedUtc)}`
-    : `Synced: ${data.updated_at_ist || "—"}`;
+    ? `Synced ${formatIst(updatedUtc)}`
+    : `Synced ${data.updated_at_ist || "—"}`;
 
   renderRadarMap(ey10, ey220, now);
   flightCardsEl.innerHTML = [renderFlightCard(ey10, 1), renderFlightCard(ey220, 2)].join("");
+  aircraftCardsEl.innerHTML = [renderAircraftCard(ey10, 1), renderAircraftCard(ey220, 2)].join("");
 }
 
 async function loadStatus() {
@@ -449,6 +607,33 @@ segButtons.forEach((btn) => {
     }
   });
 });
+
+viewTabs.forEach((tab) => {
+  tab.addEventListener("click", () => {
+    const view = tab.dataset.view;
+    viewTabs.forEach((t) => {
+      const active = t === tab;
+      t.classList.toggle("active", active);
+      t.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    itineraryPanelEl.classList.toggle("hidden", view !== "itinerary");
+    aircraftPanelEl.classList.toggle("hidden", view !== "aircraft");
+  });
+});
+
+if (expandMapBtn) {
+  expandMapBtn.addEventListener("click", () => {
+    radarStageEl.classList.toggle("expanded");
+    setTimeout(() => {
+      if (leafletMap) {
+        leafletMap.invalidateSize();
+        if (lastData?.flights) {
+          focusMap(currentFocus, lastData.flights[0], lastData.flights[1]);
+        }
+      }
+    }, 300);
+  });
+}
 
 refreshBtn.addEventListener("click", loadStatus);
 

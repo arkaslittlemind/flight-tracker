@@ -1,4 +1,4 @@
-const CACHE_NAME = "flight-tracker-v2";
+const CACHE_NAME = "flight-tracker-v3";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
