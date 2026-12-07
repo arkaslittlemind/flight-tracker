@@ -11,16 +11,22 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 IST = timezone(timedelta(hours=5, minutes=30), "IST")
 
-# Active window covers ORD departure prep (Dec 11 evening IST) through CCU arrival buffer (Dec 13 morning IST).
+# Active windows cover:
+# 1) Dec 7-8 rotation (EY10/ETD76T arriving AUH Dec 7 -> EY220 arriving CCU Dec 8 early morning)
+# 2) Dec 11-13 rotation (ORD departure Dec 11 evening IST -> CCU arrival Dec 13 morning IST)
 DEFAULT_WINDOW_START = datetime(2026, 12, 11, 20, 0, tzinfo=IST)
 DEFAULT_WINDOW_END = datetime(2026, 12, 13, 8, 0, tzinfo=IST)
+ACTIVE_WINDOWS = (
+    (datetime(2026, 12, 7, 12, 0, tzinfo=IST), datetime(2026, 12, 8, 8, 0, tzinfo=IST)),
+    (DEFAULT_WINDOW_START, DEFAULT_WINDOW_END),
+)
 DEFAULT_STATUS_JSON = Path("docs/data/status.json")
 
-# Expected departure dates (local airport date) for the Dec 11-13 trip.
-TARGET_FLIGHT_DATES = {
-    "EY10": "2026-12-11",
-    "EY220": "2026-12-12",
-}
+# Expected departure dates (local airport date) per tracking window for Aviationstack selection.
+TARGET_FLIGHT_DATES_BY_WINDOW = (
+    {"EY10": "2026-12-06", "EY220": "2026-12-07"},
+    {"EY10": "2026-12-11", "EY220": "2026-12-12"},
+)
 
 ICAO_CALLSIGNS = {
     "EY10": ("ETD76T", "ETD10"),
@@ -116,6 +122,14 @@ def in_active_window(now_ist: datetime, start: datetime, end: datetime) -> bool:
     return start <= now_ist <= end
 
 
+def in_any_active_window(
+    now_ist: datetime,
+    windows: tuple[tuple[datetime, datetime], ...] = ACTIVE_WINDOWS,
+) -> bool:
+    """Return True when the current IST time falls inside any configured flight window."""
+    return any(in_active_window(now_ist, start, end) for start, end in windows)
+
+
 def _http_get_json(url: str) -> dict:
     req = urllib.request.Request(
         url,
@@ -162,11 +176,19 @@ def fetch_adsb_lol(flight_iata: str) -> dict | None:
     return None
 
 
-def _select_aviationstack_flight(items: list[dict], flight_iata: str) -> dict:
-    """Pick the matching Dec 11/12 flight if available, else the active/latest entry."""
+def _target_flight_dates(now_ist: datetime | None = None) -> dict[str, str]:
+    now_ist = now_ist or datetime.now(IST)
+    for idx, (start, end) in enumerate(ACTIVE_WINDOWS):
+        if start <= now_ist <= end and idx < len(TARGET_FLIGHT_DATES_BY_WINDOW):
+            return TARGET_FLIGHT_DATES_BY_WINDOW[idx]
+    return TARGET_FLIGHT_DATES_BY_WINDOW[-1]
+
+
+def _select_aviationstack_flight(items: list[dict], flight_iata: str, now_ist: datetime | None = None) -> dict:
+    """Pick the matching rotation date if available, else the active/latest entry."""
     if not items:
         return {}
-    target_date = TARGET_FLIGHT_DATES.get(flight_iata)
+    target_date = _target_flight_dates(now_ist).get(flight_iata)
     if target_date:
         for item in items:
             if item.get("flight_date") == target_date:
@@ -487,14 +509,19 @@ def collect_flights(
 def main() -> int:
     now_ist = datetime.now(IST)
     force = os.getenv("FORCE_SEND", "").strip().lower() in {"1", "true", "yes"}
-    window_start = parse_window_bound("WINDOW_START", DEFAULT_WINDOW_START)
-    window_end = parse_window_bound("WINDOW_END", DEFAULT_WINDOW_END)
+    has_custom_window = bool(os.getenv("WINDOW_START", "").strip() or os.getenv("WINDOW_END", "").strip())
 
-    if not force and not in_active_window(now_ist, window_start, window_end):
-        print(
-            f"Outside travel window ({now_ist.isoformat()} not in "
-            f"[{window_start.isoformat()}, {window_end.isoformat()}]); skipping."
-        )
+    if has_custom_window:
+        window_start = parse_window_bound("WINDOW_START", DEFAULT_WINDOW_START)
+        window_end = parse_window_bound("WINDOW_END", DEFAULT_WINDOW_END)
+        active = in_active_window(now_ist, window_start, window_end)
+        window_desc = f"[{window_start.isoformat()}, {window_end.isoformat()}]"
+    else:
+        active = in_any_active_window(now_ist, ACTIVE_WINDOWS)
+        window_desc = ", ".join(f"[{s.isoformat()} .. {e.isoformat()}]" for s, e in ACTIVE_WINDOWS)
+
+    if not force and not active:
+        print(f"Outside travel window ({now_ist.isoformat()} not in {window_desc}); skipping.")
         return 0
 
     providers = resolve_providers()

@@ -79,6 +79,13 @@ class TestTrackFlights(unittest.TestCase):
         self.assertTrue(track_flights.in_active_window(datetime(2026, 12, 13, 2, 25, tzinfo=track_flights.IST), start, end))
         self.assertFalse(track_flights.in_active_window(datetime(2026, 12, 13, 8, 1, tzinfo=track_flights.IST), start, end))
 
+        # Dec 7-8 window and Dec 11-13 window both active; gap days stay skipped.
+        self.assertFalse(track_flights.in_any_active_window(datetime(2026, 12, 7, 11, 59, tzinfo=track_flights.IST)))
+        self.assertTrue(track_flights.in_any_active_window(datetime(2026, 12, 7, 12, 30, tzinfo=track_flights.IST)))
+        self.assertTrue(track_flights.in_any_active_window(datetime(2026, 12, 8, 2, 25, tzinfo=track_flights.IST)))
+        self.assertFalse(track_flights.in_any_active_window(datetime(2026, 12, 9, 14, 0, tzinfo=track_flights.IST)))
+        self.assertTrue(track_flights.in_any_active_window(datetime(2026, 12, 12, 14, 0, tzinfo=track_flights.IST)))
+
     def test_format_flight_active_with_telemetry_and_delay(self) -> None:
         sample = {
             "status": "active",
