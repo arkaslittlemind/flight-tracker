@@ -186,6 +186,23 @@ class TestTrackFlights(unittest.TestCase):
         self.assertEqual(used, "aviationstack")
         self.assertEqual(info["status"], "active")
 
+    def test_fetch_adsb_lol_tries_etd76t_before_etd10(self) -> None:
+        calls = []
+
+        def fake_get_json(url: str) -> dict:
+            calls.append(url)
+            if url.endswith("/ETD76T"):
+                return {"ac": [{"lat": 29.1, "lon": 45.2, "alt_baro": 39000, "gs": 480, "track": 118}]}
+            return {"ac": []}
+
+        with patch("track_flights._http_get_json", side_effect=fake_get_json):
+            res = track_flights.fetch_adsb_lol("EY10")
+        self.assertEqual(calls, ["https://api.adsb.lol/v2/callsign/ETD76T"])
+        self.assertIsNotNone(res)
+        self.assertEqual(res["lat"], 29.1)
+        self.assertEqual(res["lng"], 45.2)
+        self.assertEqual(res["dir"], 118)
+
 
 if __name__ == "__main__":
     unittest.main()

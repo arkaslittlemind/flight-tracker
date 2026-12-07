@@ -23,8 +23,8 @@ TARGET_FLIGHT_DATES = {
 }
 
 ICAO_CALLSIGNS = {
-    "EY10": "ETD10",
-    "EY220": "ETD220",
+    "EY10": ("ETD76T", "ETD10"),
+    "EY220": ("ETD220",),
 }
 
 # Fallback fixed offsets if Windows Python lacks the optional tzdata package.
@@ -130,31 +130,36 @@ def _http_get_json(url: str) -> dict:
 
 def fetch_adsb_lol(flight_iata: str) -> dict | None:
     """Fetch optional keyless live telemetry from adsb.lol by Etihad ATC callsign."""
-    callsign = ICAO_CALLSIGNS.get(flight_iata)
-    if not callsign:
+    callsigns = ICAO_CALLSIGNS.get(flight_iata)
+    if not callsigns:
         return None
-    url = f"https://api.adsb.lol/v2/callsign/{urllib.parse.quote(callsign)}"
-    try:
-        data = _http_get_json(url)
-    except Exception:
-        return None
-    aircraft_list = data.get("ac") or []
-    if not aircraft_list:
-        return None
-    ac = aircraft_list[0]
-    lat = ac.get("lat")
-    lng = ac.get("lon")
-    if lat is None or lng is None:
-        return None
-    alt_ft = ac.get("alt_baro")
-    gs_knots = ac.get("gs")
-    return {
-        "lat": lat,
-        "lng": lng,
-        "alt": round(alt_ft * 0.3048) if isinstance(alt_ft, (int, float)) else None,
-        "speed": round(gs_knots * 1.852) if isinstance(gs_knots, (int, float)) else None,
-        "dir": ac.get("track"),
-    }
+    if isinstance(callsigns, str):
+        callsigns = (callsigns,)
+
+    for callsign in callsigns:
+        url = f"https://api.adsb.lol/v2/callsign/{urllib.parse.quote(callsign)}"
+        try:
+            data = _http_get_json(url)
+        except Exception:
+            continue
+        aircraft_list = data.get("ac") or []
+        if not aircraft_list:
+            continue
+        ac = aircraft_list[0]
+        lat = ac.get("lat")
+        lng = ac.get("lon")
+        if lat is None or lng is None:
+            continue
+        alt_ft = ac.get("alt_baro")
+        gs_knots = ac.get("gs")
+        return {
+            "lat": lat,
+            "lng": lng,
+            "alt": round(alt_ft * 0.3048) if isinstance(alt_ft, (int, float)) else None,
+            "speed": round(gs_knots * 1.852) if isinstance(gs_knots, (int, float)) else None,
+            "dir": ac.get("track"),
+        }
+    return None
 
 
 def _select_aviationstack_flight(items: list[dict], flight_iata: str) -> dict:
