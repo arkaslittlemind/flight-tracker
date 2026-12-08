@@ -1,9 +1,6 @@
 name: Flight Tracker
 
 on:
-  schedule:
-    # Runs every 2 hours at :17 past the hour to avoid top-of-hour queue delays
-    - cron: "17 */2 * * *"
   workflow_dispatch:
     inputs:
       force_send:
